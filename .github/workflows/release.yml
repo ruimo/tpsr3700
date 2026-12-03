@@ -5,12 +5,17 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: 'Version bump type'
+        description: 'Version bump type (ignored when an existing tag is supplied)'
         required: true
         type: choice
+        default: patch
         options: [patch, minor, major]
+      tag:
+        description: 'Existing version tag to publish without bumping (e.g. v0.4.0)'
+        required: false
+        type: string
 
-  # Also fires when a v* tag is pushed directly (e.g. via the manual workflow above)
+  # Also fires when a v* tag is pushed outside this workflow.
   push:
     tags:
       - 'v[0-9]*'
@@ -19,10 +24,10 @@ permissions:
   contents: write
 
 jobs:
-  # ── Step 1: bump version, commit, and push a new tag ────────────────────────
+  # ── Step 1: resolve an existing tag or bump the version and push a new one ──
   # Runs only for the manual workflow_dispatch trigger.
   bump:
-    name: Bump version (${{ inputs.bump }})
+    name: Prepare release tag
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
@@ -33,11 +38,34 @@ jobs:
           # Use a token that has permission to push commits and tags
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Bump version in Cargo.toml and create tag
+      - name: Select existing tag or bump version and create tag
         id: bump
         shell: bash
+        env:
+          EXISTING_TAG: ${{ inputs.tag }}
+          BUMP: ${{ inputs.bump }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+
+          if [[ -n "$EXISTING_TAG" ]]; then
+            if [[ ! "$EXISTING_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Expected an existing version tag in vX.Y.Z format"
+              exit 1
+            fi
+            if ! git ls-remote --exit-code --refs origin "refs/tags/$EXISTING_TAG"; then
+              echo "::error::Could not find tag $EXISTING_TAG on origin"
+              exit 1
+            fi
+            echo "tag=$EXISTING_TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$REF_TYPE" != branch ]]; then
+            echo "::error::Select a branch to bump the version, or supply an existing tag"
+            exit 1
+          fi
 
           # Read current version
           current=$(grep '^version' Cargo.toml | head -1 | sed 's/version = "\(.*\)"/\1/')
@@ -49,10 +77,11 @@ jobs:
           patch=$(echo "$current" | cut -d. -f3)
 
           # Bump the selected component
-          case "${{ inputs.bump }}" in
+          case "$BUMP" in
             major) major=$((major + 1)); minor=0; patch=0 ;;
             minor) minor=$((minor + 1)); patch=0 ;;
             patch) patch=$((patch + 1)) ;;
+            *) echo "::error::Unknown version bump type"; exit 1 ;;
           esac
 
           new="${major}.${minor}.${patch}"
@@ -63,7 +92,7 @@ jobs:
           sed -i "s/^version = \"${current}\"/version = \"${new}\"/" Cargo.toml
 
           # Update Cargo.lock (keeps it in sync without a full build)
-          cargo update --workspace --precise "$new" 2>/dev/null || true
+          cargo update --workspace
 
           # Commit and tag
           git config user.name  "github-actions[bot]"
@@ -71,14 +100,14 @@ jobs:
           git add Cargo.toml Cargo.lock
           git commit -m "chore: bump version to ${new}"
           git tag "$tag"
-          git push origin HEAD:${{ github.ref_name }} "$tag"
+          git push --atomic origin "HEAD:refs/heads/$REF_NAME" "refs/tags/$tag"
 
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   # ── Step 2: build release binaries ──────────────────────────────────────────
   build:
     name: Build (${{ matrix.target }})
-    # Wait for bump when triggered manually; start immediately on tag push
+    # Wait for tag preparation on a manual run; start immediately on tag push.
     needs: [bump]
     if: always() && (needs.bump.result == 'success' || needs.bump.result == 'skipped')
     runs-on: ${{ matrix.os }}
@@ -91,7 +120,7 @@ jobs:
             artifact: tpsr3700-linux-x86_64
             libusb_install: sudo apt-get update -q && sudo apt-get install -y libusb-1.0-0-dev
 
-          - os: macos-14
+          - os: macos-latest
             target: aarch64-apple-darwin
             artifact: tpsr3700-macos-aarch64
             libusb_install: brew install libusb
@@ -99,8 +128,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Check out the tag that was just created (or the pushed tag)
-          ref: ${{ needs.bump.outputs.tag || github.ref }}
+          # Check out the resolved tag (or the tag that triggered the run).
+          ref: ${{ needs.bump.outputs.tag && format('refs/tags/{0}', needs.bump.outputs.tag) || github.ref }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -111,8 +140,6 @@ jobs:
         run: ${{ matrix.libusb_install }}
 
       - name: Run tests
-        # aarch64-apple-darwin cannot run natively on an x86_64 runner
-        if: matrix.target != 'aarch64-apple-darwin'
         run: cargo test --target ${{ matrix.target }}
 
       - name: Build release binary
@@ -140,7 +167,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.bump.outputs.tag || github.ref }}
+          ref: ${{ needs.bump.outputs.tag && format('refs/tags/{0}', needs.bump.outputs.tag) || github.ref }}
 
       - name: Download all artifacts
         uses: actions/download-artifact@v8
