@@ -12,7 +12,7 @@ Print text labels directly from the command line — no Windows, no vendor softw
 
 ## Features
 
-- Print arbitrary text on 6 mm, 12 mm, and 18 mm tapes
+- Print arbitrary text on 4 mm, 6 mm, 9 mm, 12 mm, 18 mm, and 24 mm tapes
 - Auto-detect the loaded tape width by querying the printer
 - Auto-select the largest font size that fits the tape
 - Multi-line printing via explicit `\n` line breaks — works with or without `--max-tape-length-mm`
@@ -55,7 +55,7 @@ tpsr3700 [OPTIONS] <TEXT>
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--tape-mm <MM>` | auto-detect | Tape width in mm. Supported: `6`, `12`, `18`, and experimental `24`. Omit to query the printer. |
+| `--tape-mm <MM>` | auto-detect | Tape width in mm. Supported: `4`, `6`, `9`, `12`, `18`, and `24`. Omit to query the printer. |
 | `--size <PT>` | auto | Font size in points (as shown in the TEPRA app, e.g. `36`). Omit for the largest size that fits. |
 | `--left-margin-mm <MM>` | `10.0` | Blank feed margin (mm) added before the printed content (left side as the label exits the printer). |
 | `--right-margin-mm <MM>` | `3.0` | Blank feed margin (mm) added after the printed content (right side). |
@@ -110,9 +110,9 @@ to spot.
 ### Multi-line rules
 
 - The minimum height of one printed line is **3 mm**.
-  A 6 mm tape fits at most **2 lines**; 12 mm fits 4; 18 mm fits 6.
+  The maximum is **1 line** on 4 mm tape and **2, 3, 4, 6, or 8 lines** on 6, 9, 12, 18, or 24 mm tape, respectively.
 - **`\n` in the text always forces a line break**, regardless of whether `--max-tape-length-mm` is set.
-  Each line is rendered into an equal vertical band.
+  Each line is rendered into an equal vertical band. If the input has more lines than the tape supports, the command reports an error instead of dropping lines.
 - When `--size` is omitted and the text contains `\n`, the font size is automatically divided by the number of lines so each band gets the largest size that fits.
 - When `--max-tape-length-mm` is given and the text overflows one line, the tool automatically increases the line count (up to the tape's maximum) until everything fits, wrapping character by character.
 - `--align` applies to each line independently (only meaningful with `--max-tape-length-mm`).
@@ -198,7 +198,7 @@ Windows も純正ソフトも不要で、コマンドラインから直接テキ
 
 ## 機能
 
-- 6 mm・12 mm・18 mm テープへの任意テキスト印刷
+- 4 mm・6 mm・9 mm・12 mm・18 mm・24 mm テープへの任意テキスト印刷
 - プリンターへの問い合わせによるテープ幅自動検出
 - テープ幅に収まる最大フォントサイズの自動選択
 - **複数行印刷**: テキスト中の `\n` で改行 — `--max-tape-length-mm` の有無に関わらず使用可能
@@ -239,7 +239,7 @@ tpsr3700 [オプション] <テキスト>
 
 | オプション | デフォルト | 説明 |
 |-----------|-----------|------|
-| `--tape-mm <MM>` | 自動検出 | テープ幅（mm）。`6`・`12`・`18`、実験的に `24` をサポート。省略時はプリンターに問い合わせ。 |
+| `--tape-mm <MM>` | 自動検出 | テープ幅（mm）。`4`・`6`・`9`・`12`・`18`・`24` をサポート。省略時はプリンターに問い合わせ。 |
 | `--size <PT>` | 自動 | フォントサイズ（ポイント、TEPRA アプリの表示と同じ。例: `36`）。省略時はテープに収まる最大サイズ。 |
 | `--left-margin-mm <MM>` | `10.0` | 印字内容の前（ラベルがプリンターから出る側＝左端）に追加する余白（mm）。 |
 | `--right-margin-mm <MM>` | `3.0` | 印字内容の後（右端）に追加する余白（mm）。 |
@@ -287,9 +287,9 @@ tpsr3700 --tape-mm 12 --no-print --skip-preview --dump job.prn "Test"
 ### 複数行印刷のルール
 
 - 1 行の最低高さは **3 mm** です。
-  6 mm テープは最大 **2 行**、12 mm は 4 行、18 mm は 6 行まで印字できます。
+  最大行数は **4 mm で 1 行**、6 mm で 2 行、9 mm で 3 行、12 mm で 4 行、18 mm で 6 行、24 mm で 8 行です。
 - **テキスト中の `\n` は常に改行**として扱われます（`--max-tape-length-mm` の有無を問いません）。
-  各行はテープの縦方向を等分したバンドに描画されます。
+  各行はテープの縦方向を等分したバンドに描画されます。入力の行数が上限を超えると、行を切り捨てずにエラーを返します。
 - `--size` を省略した場合、`\n` の行数に応じてフォントサイズを自動的に分割し、各バンドに収まる最大サイズを使用します。
 - `--max-tape-length-mm` を指定した場合、1 行に収まらないテキストは自動的に行数を増やして（最大行数まで）文字単位で折り返します。
 - `--align` は各行に個別に適用されます（`--max-tape-length-mm` 使用時のみ有効）。

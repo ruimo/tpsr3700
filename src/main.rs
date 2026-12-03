@@ -1,7 +1,9 @@
 use anyhow::Result;
 use clap::Parser;
 use std::path::PathBuf;
-use tpsr3700::font::{FontRenderer, TextAlign, DEFAULT_FONT_BYTES, DEFAULT_FEED_MARGIN_MM};
+use tpsr3700::font::{
+    DEFAULT_FEED_MARGIN_MM, DEFAULT_FONT_BYTES, FontRenderer, TextAlign, max_lines_for_tape,
+};
 use tpsr3700::tepra::builder::build_print_job;
 use tpsr3700::tepra::TapeWidth;
 
@@ -130,8 +132,9 @@ struct Args {
     /// margins.  When the text does not fit on one line at the chosen font
     /// size, it is wrapped character-by-character onto additional lines
     /// (up to the maximum allowed by the tape width; minimum line height
-    /// is 3 mm, so a 6 mm tape allows at most 2 lines).  Omitting this
-    /// option disables wrapping and prints everything on a single line.
+    /// is 3 mm, so a 4 mm tape allows 1 line and a 6 mm tape allows 2).
+    /// Omitting this option disables wrapping, but explicit line breaks
+    /// still apply.
     #[arg(long)]
     max_tape_length_mm: Option<f32>,
 
@@ -212,6 +215,26 @@ fn main() -> Result<()> {
         }
     };
 
+    let bitmap_bits = tape.bitmap_bits();
+    if args.top_margin.saturating_add(args.bottom_margin) >= bitmap_bits {
+        anyhow::bail!(
+            "--top-margin and --bottom-margin must total less than {bitmap_bits} dots \
+             on {} mm tape to leave room for printing",
+            tape.width_mm()
+        );
+    }
+
+    // Count lines the same way as both renderers, including empty lines.
+    let num_lines = text.split('\n').count();
+    let max_lines = max_lines_for_tape(tape);
+    if num_lines > max_lines {
+        let line_suffix = if max_lines == 1 { "" } else { "s" };
+        anyhow::bail!(
+            "text has {num_lines} lines, but {} mm tape supports at most {max_lines} line{line_suffix}",
+            tape.width_mm()
+        );
+    }
+
     let renderer = match &args.font {
         Some(path) => FontRenderer::load(path)?,
         None => FontRenderer::from_bytes(DEFAULT_FONT_BYTES)
@@ -249,7 +272,6 @@ fn main() -> Result<()> {
         )
     } else {
         // Single-line mode, or implicit multi-line via '\n'.
-        let num_lines = text.lines().count().max(1);
         let size = match args.size {
             Some(size) => {
                 if renderer.would_clip(size, tape, args.top_margin, args.bottom_margin) {
