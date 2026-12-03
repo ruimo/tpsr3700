@@ -32,7 +32,12 @@ pub const DEFAULT_FEED_MARGIN_MM: f32 = 3.0;
 
 /// Minimum height of a single printed line in millimeters.
 /// A 6mm tape allows at most 2 lines (6 / 3 = 2).
-const MIN_LINE_HEIGHT_MM: f32 = 3.0;
+const MIN_LINE_HEIGHT_MM: u8 = 3;
+
+/// Maximum number of lines the renderer allocates for a given tape width.
+pub fn max_lines_for_tape(tape: TapeWidth) -> usize {
+    usize::from((tape.width_mm() / MIN_LINE_HEIGHT_MM).max(1))
+}
 
 /// Text alignment for multi-line (and single-line) output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -322,8 +327,7 @@ impl FontRenderer {
         // Multi-line path: split on '\n' and render each band separately.
         let line_strs: Vec<&str> = text.split('\n').collect();
         if line_strs.len() > 1 {
-            let max_lines = ((tape.width_mm() as f32 / MIN_LINE_HEIGHT_MM).floor() as usize).max(1);
-            let num_lines = line_strs.len().min(max_lines).max(1);
+            let num_lines = line_strs.len().min(max_lines_for_tape(tape));
             let band_head_bits = head_bits / num_lines;
 
             // Rasterize each line and find the widest advance width.
@@ -516,8 +520,7 @@ impl FontRenderer {
             (mm_to_rows(tape_length_mm) as f32 - left_rows as f32 - right_rows as f32).max(1.0);
         let content_dots = content_length_dots as usize;
 
-        let max_lines = (tape.width_mm() as f32 / MIN_LINE_HEIGHT_MM).floor() as usize;
-        let max_lines = max_lines.max(1);
+        let max_lines = max_lines_for_tape(tape);
 
         // Step 1: split on explicit \n.  num_lines is fixed by the \n count,
         // but may grow (up to max_lines) if wrap overflow exceeds remaining bands.

@@ -1,7 +1,9 @@
 use anyhow::Result;
 use clap::Parser;
 use std::path::PathBuf;
-use tpsr3700::font::{FontRenderer, TextAlign, DEFAULT_FONT_BYTES, DEFAULT_FEED_MARGIN_MM};
+use tpsr3700::font::{
+    DEFAULT_FEED_MARGIN_MM, DEFAULT_FONT_BYTES, FontRenderer, TextAlign, max_lines_for_tape,
+};
 use tpsr3700::tepra::builder::build_print_job;
 use tpsr3700::tepra::TapeWidth;
 
@@ -95,7 +97,7 @@ struct Args {
     /// Text to print.
     text: String,
 
-    /// Tape width in millimeters (6, 12, 18, and experimental 24 are supported).
+    /// Tape width in millimeters (4, 6, 9, 12, 18, and 24 are supported).
     /// If omitted, the width is auto-detected by querying the printer
     /// (requires the printer to be connected; incompatible with
     /// --no-print).
@@ -130,8 +132,9 @@ struct Args {
     /// margins.  When the text does not fit on one line at the chosen font
     /// size, it is wrapped character-by-character onto additional lines
     /// (up to the maximum allowed by the tape width; minimum line height
-    /// is 3 mm, so a 6 mm tape allows at most 2 lines).  Omitting this
-    /// option disables wrapping and prints everything on a single line.
+    /// is 3 mm, so a 4 mm tape allows 1 line and a 6 mm tape allows 2).
+    /// Omitting this option disables wrapping, but explicit line breaks
+    /// still apply.
     #[arg(long)]
     max_tape_length_mm: Option<f32>,
 
@@ -183,12 +186,14 @@ fn main() -> Result<()> {
     };
 
     let tape = match args.tape_mm {
+        Some(4) => TapeWidth::Mm4,
         Some(6) => TapeWidth::Mm6,
+        Some(9) => TapeWidth::Mm9,
         Some(12) => TapeWidth::Mm12,
         Some(18) => TapeWidth::Mm18,
         Some(24) => TapeWidth::Mm24,
         Some(other) => {
-            anyhow::bail!("unsupported tape width: {other}mm (only 6, 12, 18, and experimental 24 are supported)")
+            anyhow::bail!("unsupported tape width: {other}mm (supported widths: 4, 6, 9, 12, 18, and 24)")
         }
         None => {
             let printer = printer
@@ -202,13 +207,33 @@ fn main() -> Result<()> {
                 }
                 None => anyhow::bail!(
                     "detected tape width index {index} from the printer, but this width \
-                     isn't supported yet (only 6, 12, 18, and experimental 24mm are); pass --tape-mm explicitly \
+                     isn't supported yet (supported widths: 4, 6, 9, 12, 18, and 24mm); pass --tape-mm explicitly \
                      if you know the width, or see docs/protocol.md section 1.5 for the index \
                      mapping"
                 ),
             }
         }
     };
+
+    let bitmap_bits = tape.bitmap_bits();
+    if args.top_margin.saturating_add(args.bottom_margin) >= bitmap_bits {
+        anyhow::bail!(
+            "--top-margin and --bottom-margin must total less than {bitmap_bits} dots \
+             on {} mm tape to leave room for printing",
+            tape.width_mm()
+        );
+    }
+
+    // Count lines the same way as both renderers, including empty lines.
+    let num_lines = text.split('\n').count();
+    let max_lines = max_lines_for_tape(tape);
+    if num_lines > max_lines {
+        let line_suffix = if max_lines == 1 { "" } else { "s" };
+        anyhow::bail!(
+            "text has {num_lines} lines, but {} mm tape supports at most {max_lines} line{line_suffix}",
+            tape.width_mm()
+        );
+    }
 
     let renderer = match &args.font {
         Some(path) => FontRenderer::load(path)?,
@@ -247,7 +272,6 @@ fn main() -> Result<()> {
         )
     } else {
         // Single-line mode, or implicit multi-line via '\n'.
-        let num_lines = text.lines().count().max(1);
         let size = match args.size {
             Some(size) => {
                 if renderer.would_clip(size, tape, args.top_margin, args.bottom_margin) {
