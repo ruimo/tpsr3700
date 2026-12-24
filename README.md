@@ -34,6 +34,8 @@ any `.ttf`/`.otf`/`.ttc` file.
 
 ## Build
 
+Place the `label-renderer` Rust library beside this project (`../label-renderer`).
+
 ```sh
 cargo build --release
 ```
@@ -150,11 +152,14 @@ After that, unplug and re-plug the printer and start a new login session (or run
 
 ## Project layout
 
+The printer-independent `label-renderer` library is a sibling project. The
+`pt-p900w` network CLI for the Brother PT-P900W uses the same library.
+
 ```
 src/
   main.rs           CLI entry point (clap argument parsing)
-  font/mod.rs       Font rendering: text → raster rows (fontdue)
-  preview.rs        SVG print preview (`preview` feature)
+  font/mod.rs       TEPRA geometry and compatibility API for label-renderer
+  preview.rs        TEPRA SVG preview wrapper (`preview` feature)
   tepra/
     mod.rs          TapeWidth enum and tape geometry constants
     builder.rs      Assembles the full print job byte stream
@@ -166,7 +171,7 @@ assets/
   header_18mm_template.bin   Base template for the job header
 captures/           Raw USB capture of the tape-width probe (.pcap)
 docs/protocol.md    Protocol documentation
-src/font/
+../label-renderer/src/
   BIZUDPGothic-Regular.ttf   BIZ UDPゴシック Regular, bundled in the binary
   OFL.txt                    Font license (SIL Open Font License 1.1)
 tests/fixtures/     Golden .prn files used in byte-exact reconstruction tests
@@ -218,6 +223,8 @@ Windows も純正ソフトも不要で、コマンドラインから直接テキ
 別のフォントを使いたい場合は `--font <PATH>` で `.ttf`/`.otf`/`.ttc` ファイルを指定してください。
 
 ## ビルド
+
+共通ライブラリ `label-renderer` をこのプロジェクトと同じ階層（`../label-renderer`）に置いてください。
 
 ```sh
 cargo build --release
@@ -327,11 +334,14 @@ sudo udevadm control --reload && sudo udevadm trigger
 
 ## プロジェクト構成
 
+共通ライブラリ `label-renderer` は同じ階層にある独立したプロジェクトです。
+Brother PT-P900W 用ネットワーク印刷 CLI `pt-p900w` もこのライブラリを使います。
+
 ```
 src/
   main.rs           CLI エントリーポイント（clap 引数解析）
-  font/mod.rs       フォントレンダリング: テキスト → ラスタ行（fontdue 使用）
-  preview.rs        SVG 印刷プレビュー（`preview` フィーチャー）
+  font/mod.rs       TEPRA の寸法と label-renderer への互換 API
+  preview.rs        TEPRA 用 SVG プレビュー（`preview` フィーチャー）
   tepra/
     mod.rs          TapeWidth 列挙型とテープのジオメトリ定数
     builder.rs      印刷ジョブのバイト列を組み立て
@@ -343,7 +353,7 @@ assets/
   header_18mm_template.bin   ジョブヘッダーのベーステンプレート
 captures/           テープ幅検出時の USB キャプチャ（.pcap）
 docs/protocol.md    プロトコル仕様書
-src/font/
+../label-renderer/src/
   BIZUDPGothic-Regular.ttf   バイナリに埋め込まれる BIZ UDPゴシック Regular
   OFL.txt                    フォントのライセンス（SIL Open Font License 1.1）
 tests/fixtures/     バイト完全一致テスト用ゴールデン .prn ファイル

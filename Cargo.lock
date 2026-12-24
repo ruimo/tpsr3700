@@ -172,6 +172,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "label-renderer"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0feea5303145b6b648c718f6dd57ec5aa1bc9d58ccd08c4b187a75696b0cca90"
+dependencies = [
+ "anyhow",
+ "fontdue",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.186"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -254,11 +264,11 @@ dependencies = [
 
 [[package]]
 name = "tpsr3700"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "clap",
- "fontdue",
+ "label-renderer",
  "rusb",
 ]
 

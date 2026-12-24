@@ -5,11 +5,11 @@ edition = "2024"
 license = "Apache-2.0"
 
 [dependencies]
-fontdue = "0.9"
+label-renderer = "0.1.0"
 rusb = "0.9"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 
 [features]
 default = ["preview"]
-preview = []
+preview = ["label-renderer/preview"]
